@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed
+- The README and `docs/memory-across-agents.md` state the boundary between
+  context and memory: Context OS owns state, routing and handoffs and does not
+  curate memory; a fact a repository file states stays there, and a memory tool
+  may point at it but never copy it. tendmemory is named as a planned companion
+  in design; `/dream` stays supported until a replacement has been tested.
+
 ## [1.3.0] — 2026-11-16 — Autoposting catalog entry and unknown execution scope
 
 ### Fixed

@@ -1,6 +1,7 @@
 # Memory across agents
 
-Context OS is a Git-backed context layer, not a native-memory synchronizer.
+Context OS is a Git-backed context layer, not a native-memory synchronizer or a
+memory curator.
 
 | Concern | Canonical home |
 |---|---|
@@ -79,6 +80,23 @@ memory. Context OS neither materializes
 nor synchronizes them. Durable cross-runtime facts still belong in `state/`,
 `sessions/`, or another canonical repository file through a reviewed proposal.
 See `adapters/devin/README.md` for the separate CLI, session, and Review boundaries.
+
+## Memory tools
+
+Context OS owns state, routing and handoffs. Memory curation is out of scope.
+One question decides where a fact lives: does a file in this repository state
+it? If it does, that file is canonical, and a memory tool may hold a pointer to
+it but never a copy. If it does not (a preference, an environment quirk, the
+lesson from a failed attempt), it belongs in memory, with its source and a date
+after which it must be checked again. A rule that must hold in every session
+belongs in an instruction file, not in memory, because memory records are meant
+to expire.
+
+[tendmemory](https://github.com/conorbronsdon/tendmemory) is a memory tool
+designed against this boundary: it registers state files and decision logs as
+systems of record and points at them. It is in design and runs nothing yet.
+Until a replacement has been tested, use host-native memory as the table above
+says, and the Claude Code `/dream` curator stays supported.
 
 ## Proposal/apply boundary
 
