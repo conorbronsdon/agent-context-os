@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed
+- Release setup, the first-handoff guide and the compatibility contract now
+  direct readers to the published immutable v1.3.0 release (November 17, 2026)
+  instead of describing it as a candidate with a v1.2.0 fallback. The release
+  process names 1.2.0 as a migration baseline. Historical release notes and
+  published assets are unchanged.
+
 ### Changed
 - The README and `docs/memory-across-agents.md` state the boundary between
   context and memory: Context OS owns state, routing and handoffs and does not
