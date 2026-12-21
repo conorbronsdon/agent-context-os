@@ -55,12 +55,9 @@ Personal and business context often belongs in a private repository. Create an e
 
 ### Start from a published release
 
-Source version 1.3.0 is a candidate until its immutable release is published.
-Until then, [v1.2.0](https://github.com/conorbronsdon/agent-context-os/releases/tag/v1.2.0)
-is the latest published release.
-
 For a version-pinned workspace, open [v1.3.0](https://github.com/conorbronsdon/agent-context-os/releases/tag/v1.3.0)
-and download all five attached assets from its immutable release: the template
+and download all five attached assets from its immutable release, published
+November 17, 2026: the template
 `.tar`, bundle lock, provenance, `OFFLINE-VERIFY.md`, and `SHA256SUMS`. Follow
 that release's `agent-context-os-template-v1.3.0.OFFLINE-VERIFY.md` to verify the assets before
 extracting and running setup. GitHub's generated source ZIP and tar.gz are
@@ -75,8 +72,7 @@ independent boundary. The [first reviewed handoff](docs/first-handoff.md) covers
 release verification and a local synthetic exercise.
 
 Version 1.3.0 lists Autoposting in the integration catalog and lets catalog
-entries record an unresolved execution capability as Unknown. If it is not
-published yet, use v1.2.0 or the source setup path below.
+entries record an unresolved execution capability as Unknown.
 
 ### Start from source
 
