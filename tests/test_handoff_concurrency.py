@@ -278,7 +278,29 @@ class HandoffWarningTest(TwoWriterCase):
                 line for line in text.splitlines(keepends=True)
                 if not line.startswith(("<<<<<<<", "=======", ">>>>>>>"))), encoding="utf-8")
         self.commit()
+        for setting in ("separate", "combined", "off"):
+            with self.subTest(diff_merges=setting):
+                git(self.root, "config", "log.diffMerges", setting)
+                self.assertIn(f"{SESSION} (branch session-B)", self.warning())
+
+    def test_unprintable_characters_in_a_branch_name_are_shown_as_question_marks(self) -> None:
+        self.commit()
+        # Right-to-left override, zero-width space and a C1 control, all legal in
+        # a Git ref; `?` is not, so it cannot be mistaken for the real name.
+        git(self.tree, "branch", "-m", "caf\u00e9-\u202eniam\u200b\u0085x")
+        self.assertIn(f"{SESSION} (branch caf\u00e9-?niam??x)", self.warning())
+
+    @unittest.skipIf(os.name == "nt" or sys.platform == "darwin", "needs byte-preserving file names")
+    def test_branch_name_that_is_not_utf8_does_not_hide_other_notes(self) -> None:
+        self.commit()
+        commit = git(self.root, "rev-parse", "main").stdout
+        (self.root / ".git/refs/heads" / os.fsdecode(b"caf\xe9")).write_text(commit, encoding="ascii")
         self.assertIn(f"{SESSION} (branch session-B)", self.warning())
+        git(self.tree, "checkout", "-q", "--detach")
+        commit = git(self.tree, "rev-parse", "HEAD").stdout
+        git(self.root, "branch", "-D", "session-B")
+        (self.root / ".git/refs/heads" / os.fsdecode(b"caf\xe9")).write_text(commit, encoding="ascii")
+        self.assertIn(f"{SESSION} (branch caf?)", self.warning())
 
     def test_branch_with_an_old_copy_of_a_merged_note_is_quiet(self) -> None:
         # Another branch's edit makes the path a candidate; "old" never wrote it.
