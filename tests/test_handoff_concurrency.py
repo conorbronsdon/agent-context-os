@@ -290,16 +290,43 @@ class HandoffWarningTest(TwoWriterCase):
         git(self.tree, "branch", "-m", "caf\u00e9-\u202eniam\u200b\u0085x")
         self.assertIn(f"{SESSION} (branch caf\u00e9-?niam??x)", self.warning())
 
-    @unittest.skipIf(os.name == "nt" or sys.platform == "darwin", "needs byte-preserving file names")
+    def test_invisible_characters_python_calls_printable_are_replaced(self) -> None:
+        for character in "\u034f\u115f\u2800\u3164\ufe0f\uffa0\U000e0100":
+            with self.subTest(character=f"U+{ord(character):04X}"):
+                self.assertTrue(character.isprintable())
+                self.assertEqual("session-B?", handoffs._visible(f"session-B{character}"))
+        self.commit()
+        git(self.tree, "branch", "-m", "session-B\u034f\ufe0f\u2800")
+        self.assertIn(f"{SESSION} (branch session-B???)", self.warning())
+
+    def test_missing_git_object_skips_only_that_note(self) -> None:
+        merged, readable = "sessions/2026-08-20.md", "sessions/2026-08-19.md"
+        for note in (merged, readable):
+            (self.tree / note).write_text(f"{note} on the branch\n", encoding="utf-8")
+        self.commit()
+        (self.root / "sessions").mkdir(exist_ok=True)
+        (self.root / merged).write_text("merged copy\n", encoding="utf-8")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "merged copy")
+        self.assertEqual(3, self.warning().count("sessions/"))
+        for revision, left in ((f"session-B:{SESSION}", 2), (f"main:{merged}", 1)):
+            with self.subTest(missing=revision):
+                blob = git(self.root, "rev-parse", revision).stdout.strip()
+                path = self.root / ".git/objects" / blob[:2] / blob[2:]
+                path.chmod(0o600)
+                path.unlink()
+                self.assertEqual(left, self.warning().count("sessions/"))
+        self.assertIn(f"{readable} (branch session-B)", self.warning())
+
+    @unittest.skipIf(os.name == "nt" or sys.platform == "darwin", "needs byte-preserving ref names")
     def test_branch_name_that_is_not_utf8_does_not_hide_other_notes(self) -> None:
         self.commit()
-        commit = git(self.root, "rev-parse", "main").stdout
-        (self.root / ".git/refs/heads" / os.fsdecode(b"caf\xe9")).write_text(commit, encoding="ascii")
+        name = os.fsdecode(b"refs/heads/caf\xe9")
+        git(self.root, "update-ref", name, "main")
         self.assertIn(f"{SESSION} (branch session-B)", self.warning())
         git(self.tree, "checkout", "-q", "--detach")
-        commit = git(self.tree, "rev-parse", "HEAD").stdout
-        git(self.root, "branch", "-D", "session-B")
-        (self.root / ".git/refs/heads" / os.fsdecode(b"caf\xe9")).write_text(commit, encoding="ascii")
+        git(self.root, "update-ref", name, "session-B")
+        git(self.root, "branch", "-q", "-D", "session-B")
         self.assertIn(f"{SESSION} (branch caf?)", self.warning())
 
     def test_branch_with_an_old_copy_of_a_merged_note_is_quiet(self) -> None:

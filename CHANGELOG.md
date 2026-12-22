@@ -5,7 +5,7 @@
 ### Added
 - `start` and the session-start hook warn when a dated session file on another
   local or fetched branch, or in another worktree, was never merged. The line
-  names the note and its branch, showing unprintable characters in a branch
+  names the note and its branch, showing invisible characters in a branch
   name as `?`; `start` JSON carries it as `handoff_warning`,
   which is `null` when there is nothing to report. The check is read-only and
   gives no warning when Git is missing or takes longer than three seconds (#259).

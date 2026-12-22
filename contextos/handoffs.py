@@ -25,6 +25,14 @@ DEFAULT_BRANCHES = (
     "refs/remotes/origin/main", "refs/remotes/origin/master",
 )
 
+# Unicode's Default_Ignorable_Code_Point ranges, plus the blank braille pattern.
+# `str.isprintable` accepts some of these although they normally show nothing.
+INVISIBLE = re.compile(
+    r"[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f"
+    r"\u202a-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8"
+    r"\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e0fff]"
+)
+
 
 class _Git:
     """Run read-only Git commands against one shared deadline."""
@@ -53,6 +61,16 @@ def _rows(raw: bytes) -> list[str]:
     bytes that are not UTF-8. Neither may hide the other branches.
     """
     return raw.decode("utf-8", "surrogateescape").split("\n")
+
+
+def _visible(text: str) -> str:
+    """Show invisible and text-reversing characters, which Git allows, as `?`.
+
+    Git forbids `?` in branch names, so a replaced character stays noticeable.
+    Visible look-alikes, such as Cyrillic letters, are not detected.
+    """
+    return "".join("?" if INVISIBLE.match(character) or not character.isprintable()
+                   else character for character in text)
 
 
 def _lines(raw: bytes) -> frozenset[str]:
@@ -96,11 +114,15 @@ def _list_notes(git: _Git, root: Path, sessions: str,
     return result
 
 
-def _oversized(git: _Git, root: Path, blobs: list[str]) -> set[str]:
-    sizes = git(root, "cat-file", "--batch-check=%(objectname) %(objectsize)",
-                stdin=blobs)
-    return {blob for blob, size in (line.split() for line in sizes.decode("ascii").splitlines())
-            if int(size) > MAX_NOTE_BYTES}
+def _readable(git: _Git, root: Path, blobs: list[str]) -> list[str]:
+    """Drop blobs that are too large to compare or missing from the object store."""
+    sizes = _rows(git(root, "cat-file", "--batch-check=%(objectname) %(objectsize)", stdin=blobs))
+    result = []
+    for blob, row in zip(blobs, sizes):
+        size = row.rpartition(" ")[2]  # `missing` for an absent object
+        if size.isdecimal() and int(size) <= MAX_NOTE_BYTES:
+            result.append(blob)
+    return result
 
 
 def _worktrees(git: _Git, root: Path) -> list[tuple[Path, str, str | None]]:
@@ -169,9 +191,8 @@ def _find(root: Path, sessions: str) -> list[tuple[str, str]]:
     held = [(path, tip, blob) for tip in tips for path, blob in notes[tip].items()
             if (path, blob) in written]
     wanted = sorted({blob for _, _, blob in held}.union(*landed.values()))
-    oversized = _oversized(git, root, wanted)
-    contents = {blob: _lines(raw) for blob, (_, raw) in _read_objects(
-        git, root, [blob for blob in wanted if blob not in oversized]).items()}
+    contents = {blob: _lines(raw) for blob, (_, raw) in
+                _read_objects(git, root, _readable(git, root, wanted)).items()}
     for path, tip, blob in held:
         for kind in ("refs/heads/", "refs/remotes/"):
             if tip.startswith(kind):
@@ -187,8 +208,8 @@ def _find(root: Path, sessions: str) -> list[tuple[str, str]]:
     # remote copy and branches stacked on it into the fullest version.
     kept: dict[str, list[frozenset[str]]] = {
         path: [contents[blob] for blob in blobs]
-        # A merged copy too large to compare could hold anything, so say nothing.
-        for path, blobs in landed.items() if not blobs & oversized
+        # A merged copy that cannot be compared could hold anything, so say nothing.
+        for path, blobs in landed.items() if blobs <= contents.keys()
     }
     unmerged = []
     for path, where, lines in sorted(candidates, key=lambda item: -len(item[2])):
@@ -210,7 +231,4 @@ def unmerged_handoff_warning(root: Path, sessions_dir: Path) -> str | None:
     named = "; ".join(f"{path} ({where})" for path, where in unmerged[:MAX_NAMED])
     more = f"; and {len(unmerged) - MAX_NAMED} more" if len(unmerged) > MAX_NAMED else ""
     label = "note" if len(unmerged) == 1 else "notes"
-    # Git allows invisible and text-reversing characters in branch names. It
-    # forbids `?`, so the replacement cannot look like a different real branch.
-    named = "".join(character if character.isprintable() else "?" for character in named)
-    return f"Unmerged handoff {label}: {named}{more}. Review before relying on the latest session here."
+    return f"Unmerged handoff {label}: {_visible(named)}{more}. Review before relying on the latest session here."
