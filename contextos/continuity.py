@@ -247,6 +247,8 @@ def render_briefing(report: dict[str, Any]) -> str:
         lines.extend([report["dependency_check_notice"], ""])
     if report["next_action"]:
         lines.extend([report["next_action"], ""])
+    if report.get("handoff_warning"):
+        lines.extend([report["handoff_warning"], ""])
     for source in report["sources"]:
         lines.extend([f"## {source['path']}", f"Selected for: {source['reason']}. Freshness: {source['freshness_status']}."])
         if source.get("last_updated"):

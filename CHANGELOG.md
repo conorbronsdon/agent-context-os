@@ -3,12 +3,16 @@
 ## [Unreleased]
 
 ### Added
+- `start` and the session-start hook warn when a dated session file on another
+  local or fetched branch, or in another worktree, was never merged. The line
+  names the note and its branch; `start` JSON carries it as `handoff_warning`,
+  which is `null` when there is nothing to report. The check is read-only and
+  gives no warning when Git is missing or takes longer than three seconds (#259).
 - `tests/test_handoff_concurrency.py` records what two sessions that start
   from the same state leave for the next one. In one checkout the second apply
   is refused as stale. In separate worktrees both handoffs apply and the next
-  session sees only its own branch's. When both wrote the same day's session
-  file, merging the branches conflicts and keeps both. No kernel behavior
-  changes (#259).
+  session is warned about the other branch's. When both wrote the same day's
+  session file, merging the branches conflicts and keeps both (#259).
 
 ### Fixed
 - Release setup, the first-handoff guide and the compatibility contract now
