@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 import subprocess
 import time
+from collections.abc import Iterable
 from pathlib import Path
 
 from .primitives import SnapshotError, _git_top_candidate, git_command, git_environment
@@ -24,6 +25,14 @@ DEFAULT_BRANCHES = (
     "refs/remotes/origin/main", "refs/remotes/origin/master",
 )
 
+# Unicode's Default_Ignorable_Code_Point ranges, plus the blank braille pattern.
+# `str.isprintable` accepts some of these although they normally show nothing.
+INVISIBLE = re.compile(
+    r"[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f"
+    r"\u202a-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8"
+    r"\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e0fff]"
+)
+
 
 class _Git:
     """Run read-only Git commands against one shared deadline."""
@@ -31,16 +40,37 @@ class _Git:
     def __init__(self) -> None:
         self.deadline = time.monotonic() + TIME_LIMIT_SECONDS
 
-    def __call__(self, root: Path, *args: str, stdin: bytes = b"") -> bytes:
+    def __call__(self, root: Path, *args: str, stdin: Iterable[str] = ()) -> bytes:
         remaining = self.deadline - time.monotonic()
         if remaining <= 0:
             raise subprocess.TimeoutExpired("git", TIME_LIMIT_SECONDS)
         command = git_command(root, safe_root=_git_top_candidate(root))
         return subprocess.run(
-            [*command, "--literal-pathspecs", "-c", "core.quotePath=false", *args],
-            input=stdin, check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            [*command, "--literal-pathspecs", "-c", "core.quotePath=false",
+             "-c", "log.diffMerges=separate", *args],
+            input="".join(f"{line}\n" for line in stdin).encode("utf-8", "surrogateescape"),
+            check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             env=git_environment(), timeout=remaining,
         ).stdout
+
+
+def _rows(raw: bytes) -> list[str]:
+    """Split Git output on newlines only.
+
+    Branch names may hold characters that `str.splitlines` also splits on, or
+    bytes that are not UTF-8. Neither may hide the other branches.
+    """
+    return raw.decode("utf-8", "surrogateescape").split("\n")
+
+
+def _visible(text: str) -> str:
+    """Show invisible and text-reversing characters, which Git allows, as `?`.
+
+    Git forbids `?` in branch names, so a replaced character stays noticeable.
+    Visible look-alikes, such as Cyrillic letters, are not detected.
+    """
+    return "".join("?" if INVISIBLE.match(character) or not character.isprintable()
+                   else character for character in text)
 
 
 def _lines(raw: bytes) -> frozenset[str]:
@@ -50,8 +80,7 @@ def _lines(raw: bytes) -> frozenset[str]:
 
 def _read_objects(git: _Git, root: Path, names: list[str]) -> dict[str, tuple[list[bytes], bytes]]:
     """Return ([object ID, type, size], content) for each named object that exists."""
-    output = git(root, "cat-file", "--batch",
-                 stdin="".join(f"{name}\n" for name in names).encode("utf-8"))
+    output = git(root, "cat-file", "--batch", stdin=names)
     found = {}
     offset = 0
     for name in names:
@@ -85,18 +114,23 @@ def _list_notes(git: _Git, root: Path, sessions: str,
     return result
 
 
-def _oversized(git: _Git, root: Path, blobs: list[str]) -> set[str]:
-    sizes = git(root, "cat-file", "--batch-check=%(objectname) %(objectsize)",
-                stdin="".join(f"{blob}\n" for blob in blobs).encode("ascii"))
-    return {blob for blob, size in (line.split() for line in sizes.decode("ascii").splitlines())
-            if int(size) > MAX_NOTE_BYTES}
+def _readable(git: _Git, root: Path, blobs: list[str]) -> list[str]:
+    """Drop blobs that are too large to compare or missing from the object store."""
+    sizes = _rows(git(root, "cat-file", "--batch-check=%(objectname) %(objectsize)", stdin=blobs))
+    result = []
+    for blob, row in zip(blobs, sizes):
+        size = row.rpartition(" ")[2]  # `missing` for an absent object
+        if size.isdecimal() and int(size) <= MAX_NOTE_BYTES:
+            result.append(blob)
+    return result
 
 
 def _worktrees(git: _Git, root: Path) -> list[tuple[Path, str, str | None]]:
     """Return (path, commit, branch ref or None) for each checked-out worktree."""
     result = []
-    for block in git(root, "worktree", "list", "--porcelain").decode("utf-8").split("\n\n"):
-        fields = dict(line.partition(" ")[::2] for line in block.splitlines())
+    listing = "\n".join(_rows(git(root, "worktree", "list", "--porcelain")))
+    for block in listing.split("\n\n"):
+        fields = dict(line.partition(" ")[::2] for line in block.split("\n"))
         if "HEAD" in fields and "prunable" not in fields:
             result.append((Path(fields["worktree"]), fields["HEAD"], fields.get("branch")))
     return result
@@ -105,8 +139,8 @@ def _worktrees(git: _Git, root: Path) -> list[tuple[Path, str, str | None]]:
 def _find(root: Path, sessions: str) -> list[tuple[str, str]]:
     git = _Git()
     prefix = git(root, "rev-parse", "--show-prefix").decode("utf-8").rstrip("\n")
-    refs = git(root, "for-each-ref", "--format=%(refname)",
-               "refs/heads", "refs/remotes").decode("utf-8").splitlines()
+    refs = [ref for ref in _rows(git(root, "for-each-ref", "--format=%(refname)",
+                                     "refs/heads", "refs/remotes")) if ref]
     merged = ["HEAD", *(ref for ref in DEFAULT_BRANCHES if ref in refs)]
     worktrees = _worktrees(git, root)
     detached = [commit for _, commit, branch in worktrees if branch is None]
@@ -141,10 +175,9 @@ def _find(root: Path, sessions: str) -> list[tuple[str, str]]:
     tips = [*refs, *detached]
     log = git(root, "log", "--stdin", "--no-show-signature", "--no-renames", "--relative",
               "-m", "--raw", "--no-abbrev", "--format=", "--", sessions,
-              stdin="".join(f"{item}\n" for item in
-                            [*tips, *(f"^{base}" for base in merged)]).encode("utf-8"))
+              stdin=[*tips, *(f"^{base}" for base in merged)])
     written: set[tuple[str, str]] = set()
-    for line in log.decode("utf-8").splitlines():
+    for line in _rows(log):
         change, _, path = line.partition("\t")
         if is_note(path):
             written.add((path, change.split(" ")[3]))
@@ -158,9 +191,8 @@ def _find(root: Path, sessions: str) -> list[tuple[str, str]]:
     held = [(path, tip, blob) for tip in tips for path, blob in notes[tip].items()
             if (path, blob) in written]
     wanted = sorted({blob for _, _, blob in held}.union(*landed.values()))
-    oversized = _oversized(git, root, wanted)
-    contents = {blob: _lines(raw) for blob, (_, raw) in _read_objects(
-        git, root, [blob for blob in wanted if blob not in oversized]).items()}
+    contents = {blob: _lines(raw) for blob, (_, raw) in
+                _read_objects(git, root, _readable(git, root, wanted)).items()}
     for path, tip, blob in held:
         for kind in ("refs/heads/", "refs/remotes/"):
             if tip.startswith(kind):
@@ -176,8 +208,8 @@ def _find(root: Path, sessions: str) -> list[tuple[str, str]]:
     # remote copy and branches stacked on it into the fullest version.
     kept: dict[str, list[frozenset[str]]] = {
         path: [contents[blob] for blob in blobs]
-        # A merged copy too large to compare could hold anything, so say nothing.
-        for path, blobs in landed.items() if not blobs & oversized
+        # A merged copy that cannot be compared could hold anything, so say nothing.
+        for path, blobs in landed.items() if blobs <= contents.keys()
     }
     unmerged = []
     for path, where, lines in sorted(candidates, key=lambda item: -len(item[2])):
@@ -199,4 +231,4 @@ def unmerged_handoff_warning(root: Path, sessions_dir: Path) -> str | None:
     named = "; ".join(f"{path} ({where})" for path, where in unmerged[:MAX_NAMED])
     more = f"; and {len(unmerged) - MAX_NAMED} more" if len(unmerged) > MAX_NAMED else ""
     label = "note" if len(unmerged) == 1 else "notes"
-    return f"Unmerged handoff {label}: {named}{more}. Review before relying on the latest session here."
+    return f"Unmerged handoff {label}: {_visible(named)}{more}. Review before relying on the latest session here."
