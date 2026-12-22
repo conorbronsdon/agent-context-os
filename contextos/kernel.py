@@ -47,6 +47,7 @@ from .workspace_schema import (
     validate_workspace_config,
     validate_workspace_path,
 )
+from .handoffs import unmerged_handoff_warning
 from .installed_state import InstalledStateError, validate_installed_state
 from .workspace_composition import (
     WorkspaceCompositionError,
@@ -4808,6 +4809,7 @@ def start_report(
         "latest_session": relative_path(root, sessions[0]) if sessions else None,
         "task_file": relative_path(root, workspace.task_file),
         "git_head": git_head(root),
+        "handoff_warning": unmerged_handoff_warning(root, workspace.sessions_dir),
     }
     if roles is not None and not roles.colocated:
         manifest, _ = load_project_attachment(roles)
@@ -6131,6 +6133,9 @@ def hook_report(
         lock = root / ".context-os" / "apply.lock"
         if lock.exists():
             findings.append({"severity": "warning", "message": f"A lifecycle apply lock exists at {lock}. Run context-os doctor before writing."})
+        handoffs = unmerged_handoff_warning(root, workspace.sessions_dir)
+        if handoffs is not None:
+            findings.append({"severity": "warning", "message": handoffs})
     elif event in ("pre-write", "post-write"):
         protected = {
             relative_path(root, workspace.state_dir / "current.md"): "Use the lifecycle proposal/apply kernel for current.md so date and history invariants are enforced.",

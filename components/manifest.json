@@ -153,6 +153,10 @@
                     "policy": "managed"
                 },
                 {
+                    "path": "contextos/handoffs.py",
+                    "policy": "managed"
+                },
+                {
                     "path": "contextos/installed_state.py",
                     "policy": "managed"
                 },

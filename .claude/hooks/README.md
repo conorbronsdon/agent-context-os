@@ -8,7 +8,7 @@ The lifecycle SessionStart adapter and PreToolUse hooks require Python 3. Setup 
 
 | Hook | Event | Purpose | Blocks? |
 |------|-------|---------|---------|
-| `session-start.sh` | `SessionStart` | Reports shared kernel readiness, then nudges toward `/start` | no |
+| `session-start.sh` | `SessionStart` | Reports shared kernel readiness and unmerged handoff notes, then nudges toward `/start` | no |
 | `branch-hygiene.sh` | `SessionStart` | Surfaces non-default HEAD on guarded repos (catches silent branch-switches by parallel sessions) | no |
 | `ssot-guard.sh` | `PreToolUse` (Edit/Write) | Warns when editing SSOT files to prevent fact duplication | no |
 | `worktree-guard.sh` | `PreToolUse` (Edit/Write) | Blocks edits to a guarded repo's primary checkout when >1 Claude session is running | **yes** |

@@ -74,6 +74,29 @@ claim is correct, and an old decision can still be valid. Cite actual source
 paths in the agent's briefing and distinguish unresolved assumptions from
 confirmed decisions.
 
+## Unmerged handoff notes
+
+Sessions in separate worktrees each write their own copy of the dated session
+file, so a note left on an unmerged branch is not in the next session's
+checkout. `start` and the session-start hook name such notes in one line:
+
+```text
+Unmerged handoff note: sessions/2026-08-23.md (branch session-B). Review before relying on the latest session here.
+```
+
+`start` JSON holds the line in `handoff_warning`, or `null` when there is
+nothing to report. The check covers local branches, remote branches already
+fetched, detached worktrees, and uncommitted notes in other worktrees. A note
+counts as merged when every line of it is already in the same file on the
+current commit or the default branch (`main`, `master` or `origin/HEAD`), so
+squash merges stay quiet. To clear a warning, merge the branch, or delete it once
+its note is no longer needed.
+
+The check never fetches or writes. It cannot see a branch on another machine
+until you fetch it, and it stops after three seconds. `null` therefore means no
+unmerged note was found, not proof that none exists. If a merged note is later
+edited to remove or reword a line, an undeleted squash-merged branch can be named again.
+
 ## Readable change history
 
 ```bash

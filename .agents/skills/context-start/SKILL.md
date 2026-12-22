@@ -87,6 +87,7 @@ Resume from durable repository state instead of reconstructing context from chat
    `<ContextRoot>/coordination/README.md`). If the fetch fails, report the board
    as unreachable and continue.
 6. Report only actionable health findings, including kernel-reported staleness,
+   any `handoff_warning` (a handoff note on another branch that was never merged),
    non-placeholder inbox files, overdue dated tasks, unresolved blockers, and
    deadlines.
 7. Give a short briefing with date, state freshness, relevant changes, top two
