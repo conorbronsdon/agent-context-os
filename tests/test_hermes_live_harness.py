@@ -23,6 +23,15 @@ from contextos.primitives import canonical_json
 
 ROOT = Path(__file__).resolve().parents[1]
 
+
+def harness_sleep(side_effect):
+    """Replace sleep for the harness module only.
+
+    Patching `live.time.sleep` changes the shared `time` module, and
+    `subprocess` also sleeps there while it waits for a child to exit.
+    """
+    return mock.patch.object(live, "time", mock.Mock(wraps=time, sleep=mock.Mock(side_effect=side_effect)))
+
 FAKE = r'''
 import hashlib, json, os, pathlib, subprocess, sys
 root = pathlib.Path.cwd()
@@ -635,7 +644,7 @@ class HermesLiveHarnessTest(unittest.TestCase):
                 if not approve_path.exists():
                     digest = review.read_text(encoding="utf-8").split("Digest: ")[1].splitlines()[0]
                     approve_path.write_text(digest, encoding="utf-8")
-        with mock.patch.object(live.time, "sleep", side_effect=approve):
+        with harness_sleep(approve):
             report = self.run_record(approval_dir=approval_dir)
         self.assertEqual("passed", report["controls"]["run"], report.get("failure"))
         self.assertEqual("approval-dir", report["operator_mode"])
@@ -649,7 +658,7 @@ class HermesLiveHarnessTest(unittest.TestCase):
         approval_dir.mkdir()
         def deny(_seconds):
             (approval_dir / "setup.approve").write_text("wrong", encoding="utf-8")
-        with mock.patch.object(live.time, "sleep", side_effect=deny):
+        with harness_sleep(deny):
             report = self.run_record(approval_dir=approval_dir)
         self.assertEqual("failed", report["controls"]["setup_proposal_apply"])
         self.assertIn("exact proposal digest", report["failure"])
@@ -660,7 +669,7 @@ class HermesLiveHarnessTest(unittest.TestCase):
         proposal = {"changes": [{"path": "state/current.md", "diff": "reviewed"}]}
         def deny(_seconds):
             (approval_dir / "setup.approve").write_text("wrong", encoding="utf-8")
-        with mock.patch.object(live.time, "sleep", side_effect=deny):
+        with harness_sleep(deny):
             with self.assertRaisesRegex(live.HarnessError, "exact proposal digest"):
                 live.operator_approval("setup", Path("proposal.json"), proposal, "a" * 64,
                                        None, approval_dir, timeout=3)
