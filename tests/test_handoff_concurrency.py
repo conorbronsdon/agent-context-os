@@ -1,9 +1,11 @@
-"""What two sessions that finish at the same time leave for the next one.
+"""What two sessions that start from the same state leave for the next one.
 
 Both sessions start from the same committed workspace. The first class shares
 one checkout, where the kernel protects the write. The second gives each
 session its own branch and worktree, where the kernel cannot see the other
 write. Those tests record today's behavior, including the gap in issue #259.
+The applies run one after the other; the lock that refuses overlapping applies
+is tested in test_contextos_kernel.py.
 """
 
 from __future__ import annotations
