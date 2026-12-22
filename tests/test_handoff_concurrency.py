@@ -197,6 +197,13 @@ class HandoffWarningTest(TwoWriterCase):
 
     def test_fetched_remote_branch_warns_and_its_copies_count_once(self) -> None:
         self.commit()
+        # A branch where `sessions` is not a folder must not hide the others.
+        git(self.root, "checkout", "-q", "-b", "odd")
+        (self.root / "sessions").rmdir()
+        (self.root / "sessions").write_text("a file\n", encoding="utf-8")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "odd")
+        git(self.root, "checkout", "-q", "main")
         clone = self.base / "clone"
         git(self.base, "clone", "-q", str(self.root), str(clone))
         self.assertIn(f"{SESSION} (branch origin/session-B)", self.warning(clone))
@@ -241,8 +248,70 @@ class HandoffWarningTest(TwoWriterCase):
         shutil.rmtree(self.tree)
         self.assertIn("(branch session-B)", self.warning())
 
+    def test_note_dropped_on_a_newer_stacked_branch_still_warns(self) -> None:
+        # History credits the shared commit to one branch only; the newest is
+        # walked first, and there the note is gone.
+        def commit(branch: str, day: int, message: str) -> None:
+            git(self.tree, "add", "-A")
+            with mock.patch.dict(os.environ, {"GIT_COMMITTER_DATE": f"2026-09-{day:02d}T00:00:00Z"}):
+                git(self.tree, "commit", "-qm", message)
+            self.assertEqual(branch, git(self.tree, "branch", "--show-current").stdout.strip())
+
+        commit("session-B", 1, "handoff B")
+        git(self.tree, "branch", "newer")
+        (self.tree / "other.md").write_text("unrelated\n", encoding="utf-8")
+        commit("session-B", 2, "later work")
+        git(self.tree, "checkout", "-q", "newer")
+        (self.tree / SESSION).unlink()
+        commit("newer", 3, "drop the note")
+        self.assertIn(f"{SESSION} (branch session-B)", self.warning())
+
+    def test_note_from_a_conflict_resolution_warns(self) -> None:
+        self.commit()
+        self.apply(self.root, self.propose(self.root, "Session A", A_TIME))
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "handoff A")
+        self.assertEqual(1, git(self.tree, "merge", "main", check=False).returncode)
+        for name in (SESSION, "state/current.md"):
+            text = (self.tree / name).read_text(encoding="utf-8")
+            (self.tree / name).write_text("".join(
+                line for line in text.splitlines(keepends=True)
+                if not line.startswith(("<<<<<<<", "=======", ">>>>>>>"))), encoding="utf-8")
+        self.commit()
+        self.assertIn(f"{SESSION} (branch session-B)", self.warning())
+
+    def test_branch_with_an_old_copy_of_a_merged_note_is_quiet(self) -> None:
+        # Another branch's edit makes the path a candidate; "old" never wrote it.
+        self.commit()
+        git(self.root, "merge", "-q", "session-B")
+        git(self.root, "checkout", "-q", "-b", "old")
+        (self.root / "other.md").write_text("unrelated\n", encoding="utf-8")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "unrelated")
+        git(self.root, "checkout", "-q", "main")
+        (self.root / SESSION).write_text("reworded\n", encoding="utf-8")
+        git(self.root, "commit", "-qam", "reword")
+        (self.tree / SESSION).write_text("new note\n", encoding="utf-8")
+        self.commit()
+        warning = self.warning()
+        self.assertIn("(branch session-B)", warning)
+        self.assertNotIn("old", warning)
+
+    def test_oversized_merged_copy_says_nothing_about_that_note(self) -> None:
+        self.commit()
+        git(self.root, "merge", "-q", "--squash", "session-B")
+        with (self.root / SESSION).open("a", encoding="utf-8") as handle:
+            handle.write("later line\n" * 200)
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "squash and grow")
+        size = (self.tree / SESSION).stat().st_size
+        with mock.patch.object(handoffs, "MAX_NOTE_BYTES", size + 100):
+            self.assertIsNone(self.warning())
+
     def test_check_changes_no_file_or_git_state(self) -> None:
         self.commit()
+        # A changed timestamp is what makes a plain `git status` rewrite the index.
+        os.utime(self.tree / "AGENTS.md", (1_700_000_000, 1_700_000_000))
 
         def snapshot() -> dict[str, bytes]:
             return {str(path): path.read_bytes() for path in self.base.rglob("*") if path.is_file()}
@@ -250,6 +319,9 @@ class HandoffWarningTest(TwoWriterCase):
         before = snapshot()
         self.assertIsNotNone(self.warning())
         self.assertEqual(before, snapshot())
+        # Control: the same status without the no-refresh setting does write.
+        git(self.tree, "status")
+        self.assertNotEqual(before, snapshot())
 
     def test_start_command_prints_the_warning_and_succeeds(self) -> None:
         self.commit()
