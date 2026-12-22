@@ -103,14 +103,20 @@ class SeparateWorktreeTest(TwoWriterCase):
 
     def test_unmerged_fork_is_silent_to_the_next_session(self) -> None:
         # Known gap (#259): both applies succeed, and a session started on one
-        # branch gets no sign that the other handoff exists. If a guard is
-        # added, this test should change with it.
-        for who, other in (("A", "B"), ("B", "A")):
+        # branch gets no sign that the other handoff exists. The control is a
+        # clone that never had the other branch: any warning in the fork, however
+        # worded, would make the two reports differ. If a guard is added, this
+        # test should change with it.
+        for who in ("A", "B"):
             with self.subTest(branch=who):
+                control = self.base / f"control-{who}"
+                git(self.base, "clone", "-q", "--single-branch", "--branch", f"session-{who}",
+                    str(self.root), str(control))
                 report = json.dumps(briefing_report(self.trees[who], NEXT))
                 self.assertIn(f"Session {who} resumes here", report)
-                self.assertNotIn(f"Session {other}", report)
-                self.assertNotIn(f"session-{other}", report)
+                # Error text holds absolute paths, so give both the same folder name.
+                expected = json.dumps(briefing_report(control, NEXT)).replace(control.name, who)
+                self.assertEqual(expected, report)
 
     def test_merging_the_fork_conflicts_instead_of_dropping_a_handoff(self) -> None:
         tree = self.trees["A"]
@@ -118,10 +124,11 @@ class SeparateWorktreeTest(TwoWriterCase):
         self.assertEqual(1, merged.returncode, merged.stdout + merged.stderr)
         unmerged = git(tree, "diff", "--name-only", "--diff-filter=U").stdout.split()
         self.assertEqual([SESSION, "state/current.md"], sorted(unmerged))
-        handoff = (tree / SESSION).read_text(encoding="utf-8")
-        self.assertIn("<<<<<<<", handoff)
-        self.assertIn("Session A resumes here", handoff)
-        self.assertIn("Session B resumes here", handoff)
+        for text in ((tree / SESSION).read_text(encoding="utf-8"),
+                     json.dumps(briefing_report(tree, NEXT))):
+            self.assertIn("<<<<<<<", text)
+            self.assertIn("Session A resumes here", text)
+            self.assertIn("Session B resumes here", text)
 
 
 if __name__ == "__main__":
