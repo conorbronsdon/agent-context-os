@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+- `tests/test_handoff_concurrency.py` records what two sessions that start
+  from the same state leave for the next one. In one checkout the second apply
+  is refused as stale. In separate worktrees both handoffs apply and the next
+  session sees only its own branch's. When both wrote the same day's session
+  file, merging the branches conflicts and keeps both. No kernel behavior
+  changes (#259).
+
 ### Fixed
 - Release setup, the first-handoff guide and the compatibility contract now
   direct readers to the published immutable v1.3.0 release (November 17, 2026)

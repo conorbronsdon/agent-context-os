@@ -945,6 +945,10 @@
                     "policy": "development"
                 },
                 {
+                    "path": "tests/test_handoff_concurrency.py",
+                    "policy": "development"
+                },
+                {
                     "path": "docs/evidence/runtime-promotion-2026-09-29/cursor-host-release-baseline.json",
                     "policy": "development"
                 },
