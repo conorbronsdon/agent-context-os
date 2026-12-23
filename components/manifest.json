@@ -53,6 +53,10 @@
                     "policy": "managed"
                 },
                 {
+                    "path": "starter/end.md",
+                    "policy": "managed"
+                },
+                {
                     "path": "starter/handoff.md",
                     "policy": "managed"
                 },

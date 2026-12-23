@@ -46,13 +46,23 @@ which instruction filenames agents discover automatically:
 > files, summarize where we are, and propose the next action. Flag anything
 > contradictory or unverified before relying on it.
 
-Then work normally. You do not need to install a skill or remember a slash command.
+Then work normally. You do not need to install a skill or remember a slash
+command, though an optional `/end` is described below.
 
 ## Finish or checkpoint
 
 > Update current-work.md and replace handoff.md with this session's changes,
 > actual verification results, unfinished work, and where to resume. Preserve
 > unresolved items and show me the diff. Do not commit or publish.
+
+If you would rather type a command, [end.md](../starter/end.md) is a standalone
+`/end` for Claude Code. Copy it to `.claude/commands/end.md` in your project, then
+type `/end` when you finish. In another agent, paste its text into the chat. It
+goes further than the prompt above: it also proposes a commit, a push, and
+issues for open work. It asks you to approve each step before it changes anything.
+Its log goes in `sessions/`, so if you use the three-file layout, change step 3
+to update `handoff.md` instead. Do not copy it into the full template, which has
+its own `/end`.
 
 Review the result. Correct unsupported claims and remove completed work from
 the active view. Check that any date comes from the current session, not a

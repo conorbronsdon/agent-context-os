@@ -3,6 +3,9 @@
 ## [Unreleased]
 
 ### Added
+- `starter/end.md`, a one-file `/end` command for projects that do not use the
+  full template. It proposes a commit, issues for open work, a session log and
+  memory changes, and waits for approval on each.
 - `start` and the session-start hook warn when a dated session file on another
   local or fetched branch, or in another worktree, was never merged. The line
   names the note and its branch, showing invisible characters in a branch
