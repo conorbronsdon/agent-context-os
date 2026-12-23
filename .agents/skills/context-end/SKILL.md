@@ -98,6 +98,15 @@ or status. Flag conflicts and wait for direction. Never commit, push, discard,
 or reconcile without explicit approval. Outside Git, skip the corresponding
 repository check.
 
+Then list WorkingRoot worktrees and local branches that look finished, and offer
+to remove them. Offer one only when its work is merged, or when the user says to
+drop it. Check its pull request when one exists, because a squash merge can make
+a merged branch look unmerged. Keep the default branch, the current worktree,
+anything with uncommitted, untracked, or unpushed work, and anything another
+session may be using. Name any ignored files a worktree holds, such as `.env`,
+because removing the worktree deletes them too. Remove only the items the user
+approves, and never force a removal without separate approval for that item.
+
 ### 5. Coordination board (when present)
 
 In split mode, skip coordination-board operations explicitly because the CLI

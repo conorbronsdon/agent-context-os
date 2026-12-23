@@ -58,8 +58,8 @@ command, though an optional `/end` is described below.
 If you would rather type a command, [end.md](../starter/end.md) is a standalone
 `/end` for Claude Code. Copy it to `.claude/commands/end.md` in your project, then
 type `/end` when you finish. In another agent, paste its text into the chat. It
-goes further than the prompt above: it also proposes a commit, a push, and
-issues for open work. It asks you to approve each step before it changes anything.
+goes further than the prompt above: it also proposes a commit, a push,
+issues for open work, and removing worktrees and branches you no longer need. It asks you to approve each step before it changes anything.
 Its log goes in `sessions/`, so if you use the three-file layout, change step 3
 to update `handoff.md` instead. Do not copy it into the full template, which has
 its own `/end`.
