@@ -3,6 +3,12 @@
 ## [Unreleased]
 
 ### Added
+- `starter/end.md`, a one-file `/end` command for projects that do not use the
+  full template. It proposes a commit, issues for open work, a session log,
+  removing worktrees and branches that are no longer needed, and memory
+  changes, and waits for approval on each.
+- The `end` workflow now lists worktrees and branches that are no longer needed
+  and offers to remove them. It never removes one without approval.
 - `start` and the session-start hook warn when a dated session file on another
   local or fetched branch, or in another worktree, was never merged. The line
   names the note and its branch, showing invisible characters in a branch

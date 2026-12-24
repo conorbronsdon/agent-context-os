@@ -158,6 +158,8 @@ files rather than reconstructed from chat.
 
 At the end, `/end` or `$end` proposes a handoff for review before it updates `sessions/` and `state/`. The namespaced `$context-end` form remains supported.
 
+Want only the closing step? [`starter/end.md`](starter/end.md) is a one-file `/end` for a project that does not use the full template.
+
 <sub>The GIF is scripted with sample data. [`docs/start-demo.tape`](docs/start-demo.tape) regenerates it, and [`docs/demo/start-session.sh`](docs/demo/start-session.sh) contains the transcript. Neither reads your state or calls a model.</sub>
 
 ## Daily workflow
