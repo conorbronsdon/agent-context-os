@@ -309,6 +309,10 @@
                     "policy": "managed"
                 },
                 {
+                    "path": "docs/social-preview.html",
+                    "policy": "managed"
+                },
+                {
                     "path": "docs/social-preview.png",
                     "policy": "managed"
                 },
