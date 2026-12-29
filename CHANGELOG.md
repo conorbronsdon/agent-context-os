@@ -29,6 +29,12 @@
   published assets are unchanged.
 
 ### Changed
+- Lifecycle commands and hooks start faster on macOS and Linux. Python now
+  keeps the kernel's compiled bytecode in a private per-user cache
+  (`$XDG_CACHE_HOME/context-os/pycache`, or `~/.cache/context-os/pycache`)
+  instead of compiling it on every call. Nothing is written to the repository.
+  Without a safe cache directory, or with `PYTHONDONTWRITEBYTECODE` set, no
+  bytecode is written, as before. Windows is unchanged.
 - The README and `docs/memory-across-agents.md` state the boundary between
   context and memory: Context OS owns state, routing and handoffs and does not
   curate memory; a fact a repository file states stays there, and a memory tool
