@@ -87,10 +87,40 @@ export CONTEXTOS_PYTHON_CMD
 export CONTEXTOS_PYTHON_PLATFORM
 export PYTHONIOENCODING=utf-8
 
-# Repository lifecycle commands must not create executable bytecode as a side
-# effect. Besides keeping working trees clean, this lets integrity checks treat
-# any new or changed .pyc file as a real mutation instead of normal operation.
-export PYTHONDONTWRITEBYTECODE=1
+# Repository lifecycle commands must not create executable bytecode in the
+# repository. Besides keeping working trees clean, this lets integrity checks
+# treat any new or changed .pyc file as a real mutation instead of normal
+# operation. Compiling the kernel again on every call is slow, so Python keeps
+# its bytecode in a private per-user cache outside the repository when it can.
+# That cache is executable code: use it only when this user owns it and nobody
+# else can write to it. A caller's own bytecode setting always wins, and Windows
+# interpreters keep writing none.
+_contextos_bytecode_cache() {
+  local repo base dir mode
+  [ "$CONTEXTOS_PYTHON_PLATFORM" != win32 ] || return 1
+  base="${XDG_CACHE_HOME:-${HOME:+$HOME/.cache}}"
+  case "$base" in /*) ;; *) return 1 ;; esac
+  dir="$base/context-os/pycache"
+  # Check before creating anything, then again once symlinks are resolved.
+  repo=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P) || return 1
+  case "$dir/" in "$repo"/*) return 1 ;; esac
+  (umask 077 && mkdir -p -- "$dir") 2>/dev/null || return 1
+  dir=$(cd -P -- "$dir" 2>/dev/null && pwd -P) || return 1
+  case "$dir/" in "$repo"/*) return 1 ;; esac
+  [ -O "$dir" ] && [ -w "$dir" ] || return 1
+  mode=$(ls -ld -- "$dir" 2>/dev/null) || return 1
+  case "$mode" in d????-??-*) ;; *) return 1 ;; esac
+  printf '%s\n' "$dir"
+}
+
+if [ -z "${PYTHONDONTWRITEBYTECODE:-}" ] && [ -z "${PYTHONPYCACHEPREFIX:-}" ] &&
+  _contextos_pycache=$(_contextos_bytecode_cache); then
+  export PYTHONPYCACHEPREFIX="$_contextos_pycache"
+elif [ -z "${PYTHONPYCACHEPREFIX:-}" ] || [ "$CONTEXTOS_PYTHON_PLATFORM" = win32 ]; then
+  export PYTHONDONTWRITEBYTECODE=1
+fi
+unset -f _contextos_bytecode_cache
+unset _contextos_pycache
 
 # Native Windows Python needs a native path from MSYS, Cygwin, or WSL.
 contextos_python_path() {

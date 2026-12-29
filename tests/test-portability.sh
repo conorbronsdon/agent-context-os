@@ -335,10 +335,35 @@ fallback_python=$(
 )
 [ "$fallback_python" = "python" ] || fail "Python resolver did not fall back from python3 to python"
 
-bytecode_policy=$(
-  "$resolved_bash" -c 'source "$1"; printf "%s" "$PYTHONDONTWRITEBYTECODE"' _ "$ROOT/scripts/python-env.sh"
-)
-[ "$bytecode_policy" = "1" ] || fail "Python resolver does not disable repository bytecode writes"
+# Bytecode never lands in the repository. It goes to a private per-user cache
+# when one is safe to use; otherwise none is written.
+bytecode_policy() {
+  env -u PYTHONDONTWRITEBYTECODE -u PYTHONPYCACHEPREFIX "$@" "$resolved_bash" -c \
+    'source "$1"; printf "%s|%s" "${PYTHONDONTWRITEBYTECODE:-}" "${PYTHONPYCACHEPREFIX:-}"' \
+    _ "$ROOT/scripts/python-env.sh"
+}
+if [ "$actual_platform" != win32 ]; then
+  cache_home="$portability_tmp/cache-home"
+  mkdir -p "$cache_home"
+  cache_home=$(cd -P "$cache_home" && pwd -P)
+  [ "$(bytecode_policy XDG_CACHE_HOME="$cache_home")" = "|$cache_home/context-os/pycache" ] \
+    || fail "Python resolver does not cache bytecode outside the repository"
+  env -u PYTHONDONTWRITEBYTECODE -u PYTHONPYCACHEPREFIX XDG_CACHE_HOME="$cache_home" \
+    "$resolved_bash" "$ROOT/scripts/contextos.sh" --help >/dev/null
+  [ -n "$(find "$cache_home/context-os/pycache" -name 'kernel.*.pyc')" ] \
+    || fail "the kernel's bytecode was not cached"
+  chmod 777 "$cache_home/context-os/pycache"
+  [ "$(bytecode_policy XDG_CACHE_HOME="$cache_home")" = "1|" ] \
+    || fail "Python resolver trusted a bytecode cache that others can write to"
+  [ "$(bytecode_policy XDG_CACHE_HOME="$(cd -P "$ROOT" && pwd -P)/.git/no-such-cache")" = "1|" ] \
+    || fail "Python resolver cached bytecode inside the repository"
+  [ ! -e "$ROOT/.git/no-such-cache" ] \
+    || fail "Python resolver created a cache directory inside the repository"
+fi
+[ "$(bytecode_policy XDG_CACHE_HOME= HOME=)" = "1|" ] \
+  || fail "Python resolver writes bytecode without a cache directory"
+[ "$(bytecode_policy PYTHONDONTWRITEBYTECODE=1)" = "1|" ] \
+  || fail "Python resolver overrode PYTHONDONTWRITEBYTECODE"
 encoding_policy=$(
   "$resolved_bash" -c 'source "$1"; printf "%s" "$PYTHONIOENCODING"' _ "$ROOT/scripts/python-env.sh"
 )
