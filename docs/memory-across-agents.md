@@ -94,7 +94,10 @@ to expire.
 
 [tendmemory](https://github.com/conorbronsdon/tendmemory) is a memory tool
 designed against this boundary: it registers state files and decision logs as
-systems of record and points at them. It is in design and runs nothing yet.
+systems of record and points at them. It is a pre-release alpha that installs
+from GitHub, and its commands may still change. Its
+[context store guide](https://github.com/conorbronsdon/tendmemory/blob/main/docs/CONTEXT_STORE.md)
+shows how to connect a workspace like this one.
 Until a replacement has been tested, use host-native memory as the table above
 says, and the Claude Code `/dream` curator stays supported.
 
