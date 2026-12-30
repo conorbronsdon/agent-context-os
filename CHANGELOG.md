@@ -32,6 +32,9 @@
   templates do not include `validate-all.sh`.
 - `workspace show` and `agent list` no longer crash on the schema-2
   configuration that a bundle upgrade writes.
+- When an upgrade stops at a customized managed file such as `AGENTS.md`, the
+  message now says that nothing was changed, names the file, and prints tested
+  steps for upgrading and keeping the changes. The upgrade still refuses.
 - A context file older than 90 days is a warning. It no longer blocks every
   commit through the pre-commit hook.
 - Release setup, the first-handoff guide and the compatibility contract now

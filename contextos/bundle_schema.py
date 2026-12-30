@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import stat
 import unicodedata
 from dataclasses import dataclass
@@ -895,6 +896,77 @@ def _assert_bundle_current(bundle: VerifiedBundle, field: str) -> None:
         raise BundleError(f"{field}: source or lock became stale: {exc}") from exc
 
 
+def _fail_customized(
+    problem: str,
+    *,
+    target: Path,
+    target_root: Path,
+    relative: str,
+    stock: VerifiedBundle,
+    generated: bool,
+    installed: bool,
+) -> None:
+    """Refuse a customized managed file and print steps that keep the changes."""
+
+    def quoted(path: Path) -> str:
+        return shlex.quote(path.as_posix())
+
+    # Never point the first step at an earlier saved copy.
+    saved = target.with_name(target.name + ".mine")
+    number = 2
+    while saved.exists() or saved.is_symlink():
+        saved = target.with_name(f"{target.name}.mine-{number}")
+        number += 1
+    stock_file = quoted(stock.root / relative)
+    lines = [
+        f"{problem}. {relative} differs from the stock version. Nothing was changed.",
+        "",
+    ]
+    if not generated:
+        lines += ["See your changes:", f"  diff -u {stock_file} {quoted(target)}", ""]
+    else:
+        lines += [
+            "This profile generates the file, so there is no stock copy to compare"
+            " yet. The last step shows your changes.",
+            "",
+        ]
+    steps = [("Set your copy aside:", [f"mv {quoted(target)} {quoted(saved)}"])]
+    if installed and generated:
+        # This profile generates the file, so the bundle has no copy to restore.
+        # Reconcile rebuilds it once the recorded install state is out of the way.
+        state = target_root / ".context-os/installed-bundle.json"
+        mode = "" if stock.source_mode == "directory" else f" --source-mode {stock.source_mode}"
+        steps.append((
+            "Rebuild the stock version, then apply the proposal this prints:",
+            [
+                f"mv {quoted(state)} {quoted(state.with_name(state.name + '.old'))}",
+                "bash scripts/contextos.sh workspace reconcile"
+                f" --target {quoted(target_root)} --lock {quoted(stock.lock_path)}"
+                f" --source {quoted(stock.root)} --expect-sha256 {stock.digest}{mode}",
+            ],
+        ))
+    elif installed:
+        steps.append(("Restore the stock version:", [f"cp {stock_file} {quoted(target)}"]))
+    steps += [
+        (
+            "Run the command that stopped again and apply its proposal. Finish any"
+            " remaining upgrade commands before the next step.",
+            [],
+        ),
+        (
+            f"Add your changes back to the new {relative} by hand. Copying the old"
+            " file over it would undo the upgrade.",
+            [f"diff -u {quoted(target)} {quoted(saved)}"],
+        ),
+    ]
+    lines.append("Upgrade and keep your changes:")
+    for index, (text, commands) in enumerate(steps, start=1):
+        lines.append(f"  {index}. {text}")
+        lines += [f"     {command}" for command in commands]
+    lines += ["", "The next upgrade stops here again while the file is customized."]
+    _fail(f"target.{relative}", "\n".join(lines))
+
+
 def create_structural_plan(
     *,
     target_root: Path,
@@ -988,10 +1060,11 @@ def create_structural_plan(
         _owned_records(candidate, desired_ids),
     )
     base: dict[str, dict[str, Any]] = {}
+    current_generated: dict[str, str] = {}
     current_ids: list[str] = []
     if current is not None:
         current_ids = _component_closure(current.manifest, current_components)
-        base, _current_generated = _projected_records(
+        base, current_generated = _projected_records(
             current,
             config,
             current_ids,
@@ -1040,7 +1113,12 @@ def create_structural_plan(
                         "pre-existing seed path remains user-owned",
                     )
                 else:
-                    _fail(f"target.{relative}", "unowned target collides with a planned add")
+                    _fail_customized(
+                        "unowned target collides with a planned add",
+                        target=target, target_root=target_root, relative=relative,
+                        stock=candidate, generated=relative in generated_files,
+                        installed=False,
+                    )
             else:
                 action, reason = "add", "selected component path is absent"
         elif after is None:
@@ -1065,7 +1143,12 @@ def create_structural_plan(
             if observed is None:
                 _fail(f"target.{relative}", "managed path is missing")
             if not _matches_base(observed_value, before_value):
-                _fail(f"target.{relative}", "managed path is dirty")
+                _fail_customized(
+                    "managed path is dirty",
+                    target=target, target_root=target_root, relative=relative,
+                    stock=current, generated=relative in current_generated,
+                    installed=True,
+                )
             if before_value == after_value:
                 action, reason = "noop", "managed path already matches candidate"
             else:

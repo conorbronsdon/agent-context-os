@@ -88,7 +88,9 @@ verified digest; changing to `selected` is a subsequent reviewed update. Legacy
 YAML may remain readable while strict migration rejects its ambiguous paths.
 Review the complete structural proposal before `bundle apply`. Existing seed
 files and extensible user files remain user-owned. Modified managed files cause
-a conflict; preserve the edits and resolve them explicitly before reproposing.
+a conflict and nothing is written. For a customized file such as `AGENTS.md`, the
+refusal prints commands that set your copy aside, finish the upgrade and compare
+the two, so you can add your changes back.
 Do not overwrite customizations to make qualification pass.
 
 Updates reuse the existing shared lock, journal, rollback and receipt mechanisms.
