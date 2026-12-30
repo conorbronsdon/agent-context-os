@@ -7,15 +7,17 @@ Context is useful only when it is current, scoped, and safe to load. Maintenance
 ## Before committing
 
 ```bash
-bash scripts/validate-all.sh --workspace
+bash scripts/contextos.sh doctor
+bash scripts/validate-all.sh --workspace  # source clones only
 git diff --check
 git status --short
 ```
 
 Review the actual diff. Validation catches structure and known invariants, not an incorrect personal fact or an overly broad instruction.
 
-`--workspace` permits new tracked files only below the component catalog's
-declared extensible roots. Product contributors and CI omit that flag so every
+Published release templates do not include `validate-all.sh`. `--workspace`
+permits new tracked files only below the component catalog's declared extensible
+roots, and skips the product's own tests, which expect an untouched template. Product contributors and CI omit that flag so every
 tracked template file must have an explicit component owner.
 
 ## Reviewing tracked context
@@ -45,7 +47,7 @@ Do not refresh timestamps without a content review. A recent date should mean so
 
 ## Staleness convention
 
-Context files should have a `**Last Updated:**` line near the top. When a file passes its configured threshold, flag it before relying on it. The default general threshold is 90 days, while frequently used state files have shorter lifecycle-specific thresholds.
+Context files should have a `**Last Updated:**` line near the top. When a file passes its configured threshold, flag it before relying on it. Validation and the pre-commit hook report it as a warning and never block a commit. The default general threshold is 90 days, while frequently used state files have shorter lifecycle-specific thresholds.
 
 Choose one of four outcomes:
 

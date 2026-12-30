@@ -36,6 +36,7 @@ check remains strict over the repository's tracked source set;
 `bash scripts/validate-all.sh --workspace` selects the operational exception
 for a customized workspace. That operational check also permits intentionally
 removed `seed` files, while missing `managed` or `development` files still fail.
+It does not run the product's own tests, which expect the untouched template.
 CI and product contributors use the strict default.
 
 Two exact root paths have virtual transaction owners rather than release

@@ -14,6 +14,7 @@ from pathlib import Path
 from contextos import __version__
 from contextos.kernel import (
     ContextOSError,
+    agent_list_report,
     doctor,
     migrate_legacy_runtime_state,
     plan_workspace_migration,
@@ -133,18 +134,7 @@ class WorkspaceConfigTest(unittest.TestCase):
         self.assertEqual([], loaded["agents"])
         self.assertEqual(__version__, loaded["template"]["version"])
         self.assertEqual(__version__, DEFAULT_TEMPLATE_VERSION)
-        live_path = ROOT / "contextos.workspace.json"
-        if os.environ.get("CONTEXTOS_VALIDATION_PROFILE") == "workspace" \
-                and live_path.exists():
-            live, _live_canonical = load_workspace_config(
-                live_path,
-                root=ROOT,
-                known_runtime_ids=KNOWN,
-                known_component_ids=KNOWN_COMPONENTS,
-            )
-            self.assertLessEqual(set(live["agents"]), KNOWN)
-        else:
-            self.assertFalse(live_path.exists())
+        self.assertFalse((ROOT / "contextos.workspace.json").exists())
         self.assertEqual(
             workspace_schema_document(),
             json.loads((ROOT / "workspace/schema.json").read_text(encoding="utf-8")),
@@ -744,6 +734,11 @@ class WorkspaceConfigTest(unittest.TestCase):
         self.assertEqual(["claude", "codex"], report["agents"])
         self.assertFalse(report["canonical"])
         self.assertEqual(before, path.read_bytes())
+
+    def test_reports_accept_the_schema_an_upgrade_writes(self) -> None:
+        self.write_json((ROOT / "workspace/example.json").read_text(encoding="utf-8"))
+        self.assertEqual("full-template", workspace_resolution_report(self.root)["mode"])
+        self.assertEqual("full-template", agent_list_report(self.root)["mode"])
 
     def test_workspace_config_symlink_is_rejected(self) -> None:
         outside = self.root / "outside.json"

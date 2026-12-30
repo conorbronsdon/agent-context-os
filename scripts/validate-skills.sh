@@ -6,6 +6,7 @@
 set -euo pipefail
 
 ERRORS=()
+WARNINGS=()
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -100,6 +101,8 @@ while IFS= read -r tracked_file; do
 done < <(git ls-files 2>/dev/null)
 
 # ── Check 6: Staleness — context files older than 90 days ───────────────────
+# A warning, never a failure: blocking every commit on an old file only teaches
+# people to bump the date without reviewing the content.
 
 for dir in identity career investing projects; do
   if [ -d "$dir" ]; then
@@ -109,7 +112,7 @@ for dir in identity career investing projects; do
         if parsed=$(date -d "$date_str" +%s 2>/dev/null); then
           days_ago=$(( ($(date +%s) - parsed) / 86400 ))
           if [ "$days_ago" -gt 90 ]; then
-            ERRORS+=("STALE ($days_ago days): $ctx_file — Last Updated: $date_str")
+            WARNINGS+=("STALE ($days_ago days): $ctx_file — Last Updated: $date_str")
           fi
         fi
       fi
@@ -118,6 +121,13 @@ for dir in identity career investing projects; do
 done
 
 # ── Report ───────────────────────────────────────────────────────────────────
+
+if [ ${#WARNINGS[@]} -gt 0 ]; then
+  echo "Warnings:"
+  for warning in "${WARNINGS[@]}"; do
+    echo "  - $warning"
+  done
+fi
 
 if [ ${#ERRORS[@]} -eq 0 ]; then
   echo "All checks passed"

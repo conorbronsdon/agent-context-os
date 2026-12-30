@@ -108,7 +108,7 @@ Validate with the matching mode:
 
 ```text
 split:     bash <KernelRoot>/scripts/contextos.sh --context-root <ContextRoot> --working-root <WorkingRoot> doctor
-colocated: bash scripts/validate-all.sh --workspace
+colocated: bash scripts/contextos.sh doctor
 ```
 
 Do not run a ContextRoot-relative product validator from WorkingRoot. Report the

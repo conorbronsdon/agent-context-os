@@ -483,20 +483,31 @@ fi
 
 echo ""
 SETUP_STATUS=""
-if [ "${#SETUP_PATHS[@]}" -gt 0 ]; then
-  SETUP_STATUS=$(git status --short -- "${SETUP_PATHS[@]}")
+# Git rejects a path that is neither on disk nor tracked, such as a legacy
+# workspace.yaml that never existed or an untracked example that was removed.
+SETUP_COMMIT_PATHS=()
+for setup_path in "${SETUP_PATHS[@]:-}"; do
+  if [ -n "$setup_path" ] && { [ -e "$setup_path" ] ||
+    [ -n "$(git ls-files -- "$setup_path" 2>/dev/null)" ]; }; then
+    SETUP_COMMIT_PATHS+=("$setup_path")
+  fi
+done
+SETUP_IN_GIT=true
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 || SETUP_IN_GIT=false
+if [ "$SETUP_IN_GIT" = true ] && [ "${#SETUP_COMMIT_PATHS[@]}" -gt 0 ]; then
+  SETUP_STATUS=$(git status --short -- "${SETUP_COMMIT_PATHS[@]}")
 fi
 
 if [ -n "$SETUP_STATUS" ]; then
   echo "  Proposed setup commit paths and exact unstaged diff:"
   printf '%s\n' "$SETUP_STATUS"
-  git diff -- "${SETUP_PATHS[@]}"
+  git diff -- "${SETUP_COMMIT_PATHS[@]}"
 
   if ! git diff --cached --quiet; then
     echo "  → Existing staged changes detected; setup will not combine or alter them."
     echo "     Review and commit the setup paths manually when ready."
   elif prompt_yn "  Commit only the setup paths shown above?" "n"; then
-    git add -- "${SETUP_PATHS[@]}"
+    git add -- "${SETUP_COMMIT_PATHS[@]}"
     if git diff --cached --quiet; then
       echo "  → Nothing to commit"
     elif git commit -m "Initial setup for ${USER_NAME:-user}" --quiet; then
@@ -508,6 +519,8 @@ if [ -n "$SETUP_STATUS" ]; then
   else
     echo "  → Left setup changes uncommitted"
   fi
+elif [ "$SETUP_IN_GIT" = false ]; then
+  echo "  → Not a git checkout; run 'git init' to version this workspace"
 else
   echo "  → No setup file changes to commit"
 fi

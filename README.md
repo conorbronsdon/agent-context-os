@@ -316,19 +316,18 @@ Claude Code auto-memory is a separate, host-specific layer. Context OS owns stat
 - Use one git worktree per concurrent agent session.
 - Follow [`docs/safety-contract.md`](docs/safety-contract.md) before external writes, destructive actions, or permission changes.
 
-Run the full local check after changing instructions, skills, scripts, adapters,
-generated references, or tracked personal context:
+Check a workspace after changing its context, skills, or configuration:
 
 ```bash
-bash scripts/validate-all.sh --workspace
+bash scripts/contextos.sh doctor
 ```
 
-The workspace mode permits new tracked files only below the component catalog's
-declared extensible roots. CI and product contributors run the strict form
-without `--workspace`, so every tracked template file still requires an owner.
-Both forms check structure, adapter mappings, links, shell syntax, hook behavior,
-JSON, tests, and generated integration documentation. They cannot prove the
-behavior of an installed agent version or an external service.
+A source clone can also run `bash scripts/validate-all.sh --workspace`, which
+adds skill structure, links, shell syntax, JSON, and manifest checks. Published
+release templates do not include that script. CI and product contributors run it
+without `--workspace`, which requires an owner for every tracked file and runs
+the product's own tests; those expect an untouched template. None of these
+checks prove the behavior of an installed agent version or an external service.
 
 ## Documentation
 
