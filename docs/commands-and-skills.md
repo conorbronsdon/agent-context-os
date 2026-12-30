@@ -119,6 +119,6 @@ Removing these fields is safe for runtime discovery but discards useful
 maintainer drift evidence; changing their logical IDs requires updating the
 publication mapping as well.
 
-Run `bash scripts/contextos.sh doctor` for runtime and state diagnostics, then
-`bash scripts/validate-all.sh --workspace` after personalized repository
-changes. Product contributors use the strict form without `--workspace`.
+Run `bash scripts/contextos.sh doctor` for runtime and state diagnostics. In a
+source clone, also run `bash scripts/validate-all.sh --workspace` after
+personalized repository changes. Product contributors use the strict form without `--workspace`.

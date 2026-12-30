@@ -602,6 +602,15 @@ def _transaction_target(root: Path, raw: str, operation: str | None) -> Path:
     return safe_repo_path(root, raw)
 
 
+def _config_mode(config: dict[str, Any] | None) -> str | None:
+    """Schema 1 records a mode; schema 2 records the same choice as a profile."""
+    if config is None:
+        return None
+    if "composition" in config:
+        return config["composition"]["profile"]
+    return config["mode"]
+
+
 def workspace_resolution_report(root: Path) -> dict[str, Any]:
     resolution = resolve_workspace(root)
     workspace = resolution.workspace
@@ -609,7 +618,7 @@ def workspace_resolution_report(root: Path) -> dict[str, Any]:
         "schema_version": SCHEMA_VERSION,
         "source": resolution.source,
         "agents": list(resolution.agents) if resolution.agents is not None else None,
-        "mode": resolution.config["mode"] if resolution.config else None,
+        "mode": _config_mode(resolution.config),
         "paths": {
             "state_dir": relative_path(root, workspace.state_dir),
             "sessions_dir": relative_path(root, workspace.sessions_dir),
@@ -1199,7 +1208,7 @@ def agent_list_report(root: Path) -> dict[str, Any]:
     return {
         "schema_version": SCHEMA_VERSION,
         "source": resolution.source,
-        "mode": resolution.config["mode"] if resolution.config else None,
+        "mode": _config_mode(resolution.config),
         "agents": [
             {
                 "id": runtime,

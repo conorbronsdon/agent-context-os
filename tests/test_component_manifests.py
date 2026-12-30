@@ -3,7 +3,6 @@ from __future__ import annotations
 import copy
 import importlib.util
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -95,9 +94,6 @@ class ComponentManifestTest(unittest.TestCase):
         validated = validate_component_manifest(
             manifest,
             root=ROOT,
-            allow_missing_seed=(
-                os.environ.get("CONTEXTOS_VALIDATION_PROFILE") == "workspace"
-            ),
         )
         self.assertEqual(COMPONENT_MANIFEST_SCHEMA_VERSION, validated["schema_version"])
 

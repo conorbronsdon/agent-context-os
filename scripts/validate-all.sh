@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Run every dependency-light repository check used by CI.
+# --workspace checks a personalized source clone instead: its structure, links,
+# manifests and health. It skips the product's own test suites, which assert the
+# untouched template and would fail as soon as setup fills it in.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -7,10 +10,10 @@ cd "$ROOT"
 source "$ROOT/scripts/python-env.sh"
 
 COMPONENT_CHECK_ARGS=(check)
-VALIDATION_PROFILE=maintainer
+WORKSPACE=false
 if [[ ${1:-} == "--workspace" ]]; then
   COMPONENT_CHECK_ARGS+=(--allow-extensible)
-  VALIDATION_PROFILE=workspace
+  WORKSPACE=true
   shift
 fi
 if (( $# )); then
@@ -18,22 +21,30 @@ if (( $# )); then
   exit 2
 fi
 
-if [[ $VALIDATION_PROFILE == workspace ]]; then
+if [[ $WORKSPACE == true ]]; then
   "$BASH" scripts/contextos.sh workspace show >/dev/null
+  # doctor's JSON lists passing checks too, so print it only when it fails.
+  if ! doctor_report=$("$BASH" scripts/contextos.sh doctor); then
+    printf '%s\n' "$doctor_report" >&2
+    exit 1
+  fi
 fi
 
 bash scripts/validate-skills.sh
 bash scripts/check-links.sh
 bash scripts/check-doc-reachability.sh
-bash tests/test-portability.sh
-bash tests/test-hooks.sh
+if [[ $WORKSPACE == false ]]; then
+  bash tests/test-portability.sh
+  bash tests/test-hooks.sh
+fi
 
 while IFS= read -r -d '' script; do
   bash -n "$script"
 done < <(find .claude/hooks scripts tests -name '*.sh' -print0)
 
-CONTEXTOS_VALIDATION_PROFILE="$VALIDATION_PROFILE" \
+if [[ $WORKSPACE == false ]]; then
   "$CONTEXTOS_PYTHON_CMD" -m unittest discover -s tests -p 'test_*.py'
+fi
 "$CONTEXTOS_PYTHON_CMD" scripts/integrations.py check
 "$CONTEXTOS_PYTHON_CMD" scripts/component-manifests.py "${COMPONENT_CHECK_ARGS[@]}"
 "$CONTEXTOS_PYTHON_CMD" scripts/bundle-locks.py check

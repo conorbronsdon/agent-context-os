@@ -650,6 +650,17 @@ if (cd "$skill_validator_fixture" && bash scripts/validate-skills.sh) >/dev/null
   fail "skill validation stopped enforcing repository skill directories"
 fi
 
+# An old context file is worth a warning, but must not block unrelated commits.
+rm -r "$skill_validator_fixture/.agents/skills/missing-skill-file"
+mkdir -p "$skill_validator_fixture/projects"
+printf '# Old\n\n**Last Updated:** 2020-01-01\n' > "$skill_validator_fixture/projects/old.md"
+if date -d 2020-01-01 +%s >/dev/null 2>&1; then
+  stale_output=$(cd "$skill_validator_fixture" && bash "$ROOT/scripts/pre-commit-hook.sh" 2>&1) \
+    || fail "a stale context file blocked a commit: $stale_output"
+  grep -Fq 'projects/old.md' <<<"$stale_output" \
+    || fail "pre-commit hook hid the stale context warning"
+fi
+
 make_setup_fixture() {
   local destination="$1"
   local source="${2:-.}"
@@ -753,6 +764,48 @@ if (cd "$invalid_workspace_fixture" && \
 fi
 grep -Fq '"$BASH" scripts/contextos.sh workspace show' scripts/validate-all.sh \
   || fail "workspace validation does not gate on the caller configuration"
+
+# --workspace must pass on a workspace someone has actually set up: agents
+# selected, state filled in, a project added and the example project removed.
+used_workspace_fixture="$portability_tmp/used-workspace"
+mkdir -p "$used_workspace_fixture"
+while IFS= read -r -d '' tracked_path; do
+  if [ -e "$tracked_path" ]; then
+    printf '%s\0' "$tracked_path"
+  fi
+done < <(git ls-files -z) | tar --null -T - -cf - | tar -xf - -C "$used_workspace_fixture"
+(
+  cd "$used_workspace_fixture"
+  rm -rf projects/example-musician
+  mkdir -p projects/lantern .context-os
+  # The product's own suites expect an untouched template and must not run here.
+  printf 'echo "product suite ran" >&2\nexit 1\n' > tests/test-portability.sh
+  printf '# Lantern\n\n**Last Updated:** 2020-01-01\n' > projects/lantern/context.md
+  printf '# Current State\n\n**Last Updated:** 2026-01-01\n\n- Ship CSV export.\n' > state/current.md
+  "$CONTEXTOS_PYTHON_CMD" - <<'PY'
+from pathlib import Path
+import json
+
+config = json.loads(Path("workspace/example.json").read_text(encoding="utf-8"))
+config["agents"] = ["claude", "codex"]
+Path("contextos.workspace.json").write_text(
+    json.dumps(config, indent=2) + "\n", encoding="utf-8", newline="\n"
+)
+PY
+  git init -q
+  git config user.name Test
+  git config user.email test@example.invalid
+  git add -A
+  git commit -qm workspace
+)
+used_workspace_output=$(cd "$used_workspace_fixture" && \
+  "$resolved_bash" scripts/validate-all.sh --workspace 2>&1) \
+  || fail "workspace validation rejected a normally used workspace: $used_workspace_output"
+mkdir -p "$used_workspace_fixture/.agents/skills/broken"
+if (cd "$used_workspace_fixture" && \
+  "$resolved_bash" scripts/validate-all.sh --workspace) >/dev/null 2>&1; then
+  fail "workspace validation accepted a skill directory without SKILL.md"
+fi
 
 for invalid_setup_args in \
   '--agents claude,claude' \
@@ -989,6 +1042,36 @@ printf 'y\nAda & Bob\nn\nn\nn\nn\ny\n' | (cd "$commit_fixture" && bash scripts/s
 test "$(git -C "$commit_fixture" rev-list --count HEAD)" -eq 2 || fail "approved setup commit was not created"
 test "$(git -C "$commit_fixture" show --pretty= --name-only HEAD)" = "CLAUDE.md" || fail "setup commit included a path outside its reviewed write set"
 git -C "$commit_fixture" status --short | grep -Fq '?? unrelated-user-work.txt' || fail "setup commit captured unrelated user work"
+
+# The documented first run: select agents, then accept the offered commit.
+agents_commit_fixture="$portability_tmp/agents-commit"
+make_setup_fixture "$agents_commit_fixture"
+printf 'y\nAda\nn\nn\nn\ny\ny\n' | \
+  (cd "$agents_commit_fixture" && bash scripts/setup.sh --agents claude,codex) >/dev/null \
+  || fail "setup failed after the agent selection and commit were approved"
+test "$(git -C "$agents_commit_fixture" show --pretty= --name-only HEAD | tr '\n' ' ')" = "CLAUDE.md contextos.workspace.json " \
+  || fail "setup commit did not contain exactly the name and agent selection"
+
+# A verified release is extracted and then git-initialized, so nothing is tracked.
+untracked_fixture="$portability_tmp/untracked-release"
+make_setup_fixture "$untracked_fixture"
+rm -rf "$untracked_fixture/.git"
+git -C "$untracked_fixture" init -q
+git -C "$untracked_fixture" config user.name Test
+git -C "$untracked_fixture" config user.email test@example.invalid
+printf 'y\nAda\ny\nn\nn\ny\ny\n' | \
+  (cd "$untracked_fixture" && bash scripts/setup.sh --agents claude) >/dev/null \
+  || fail "setup failed in a fresh release after the example project was removed"
+test "$(git -C "$untracked_fixture" rev-list --count HEAD)" -eq 1 \
+  || fail "setup did not create the approved commit in a fresh release"
+
+no_git_fixture="$portability_tmp/no-git"
+make_setup_fixture "$no_git_fixture"
+rm -rf "$no_git_fixture/.git"
+no_git_output=$(printf 'y\nAda\nn\nn\ny\n' | \
+  (cd "$no_git_fixture" && GIT_CEILING_DIRECTORIES="$portability_tmp" bash scripts/setup.sh --agents claude)) \
+  || fail "setup failed outside a git checkout"
+grep -Fq 'Setup complete' <<<"$no_git_output" || fail "setup without git never reached its next steps"
 
 privacy_fixture="$portability_tmp/public-existing-remote"
 make_setup_fixture "$privacy_fixture"

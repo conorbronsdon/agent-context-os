@@ -4,6 +4,7 @@ import io
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import tempfile
 import unittest
@@ -935,6 +936,100 @@ class MaterializerTest(unittest.TestCase):
             ])
         self.assertEqual(2, status)
         self.assertIn("only materialization proposals", errors.getvalue())
+
+    def follow_printed_steps(self, message: str) -> None:
+        """Run the file and reconcile commands a refusal prints, exactly as printed."""
+        for line in message.splitlines():
+            if not line.startswith("     "):
+                continue
+            command = shlex.split(line)
+            if command[0] == "mv":
+                self.assertFalse(Path(command[2]).exists(), "step overwrites a file")
+                Path(command[1]).rename(command[2])
+            elif command[0] == "cp":
+                shutil.copyfile(command[1], command[2])
+            elif command[0] == "bash":
+                self.assertEqual("scripts/contextos.sh", command[1])
+                self.propose_and_apply(*command[2:])
+            else:
+                self.assertEqual("diff", command[0])
+
+    def propose_and_apply(self, *arguments: str) -> None:
+        target = Path(arguments[arguments.index("--target") + 1])
+        report = self.guided_cli(*arguments, "--now", NOW.isoformat())
+        apply_proposal(
+            target, target / report["proposal"], report["proposal_digest"], "generic"
+        )
+
+    def refusal(self, *arguments: str) -> str:
+        errors = io.StringIO()
+        with redirect_stderr(errors):
+            self.assertEqual(2, cli_main([*arguments, "--now", NOW.isoformat()]))
+        return errors.getvalue()
+
+    def test_customized_agents_refusal_prints_steps_that_finish_the_upgrade(self) -> None:
+        bundles = []
+        for version in ("4.0.0", "5.0.0"):
+            source = self.root / f"steps source {version}"
+            source.mkdir()
+            fixture = BundleFixture(
+                source, version=version, managed=version.encode(), addon=True,
+                runtime_addon=False, entry_surfaces=True,
+            )
+            bundles.append((fixture, fixture.verify().digest))
+        (old, old_digest), (new, new_digest) = bundles
+        old_inputs = (
+            "--lock", str(old.lock_path), "--source", str(old.root),
+            "--expect-sha256", old_digest,
+        )
+        upgrade_inputs = (
+            "--lock", str(new.lock_path), "--source", str(new.root),
+            "--expect-sha256", new_digest,
+            "--current-lock", str(old.lock_path), "--current-source", str(old.root),
+            "--expect-current-sha256", old_digest,
+        )
+        rule = "\n- My rule: answer in Portuguese.\n"
+        for profile in ("full-template", "selected"):
+            for installed in (True, False):
+                with self.subTest(profile=profile, installed=installed):
+                    target = self.root / f"steps target {profile} {installed}"
+                    target.mkdir()
+                    choice = ("--agents", "codex", "--profile", profile)
+                    at = ("--target", str(target))
+                    self.propose_and_apply("workspace", "init", *at, *old_inputs, *choice)
+                    agents = target / "AGENTS.md"
+                    customized = agents.read_text(encoding="utf-8") + rule
+                    agents.write_text(customized, encoding="utf-8")
+                    earlier = target / "AGENTS.md.mine"
+                    earlier.write_text("an earlier saved copy\n", encoding="utf-8")
+                    upgrade = ("workspace", "update", *at, *upgrade_inputs, *choice)
+                    stopped = upgrade
+                    if not installed:
+                        shutil.rmtree(target / ".context-os")
+                        stopped = ("workspace", "reconcile", *at, *old_inputs)
+
+                    message = self.refusal(*stopped)
+                    self.assertIn("Nothing was changed.", message)
+                    self.assertIn("AGENTS.md differs from the stock version", message)
+                    self.assertIn("diff -u ", message)
+                    self.assertEqual(customized, agents.read_text(encoding="utf-8"))
+                    self.assertEqual(
+                        "4.0.0",
+                        json.loads((target / "contextos.workspace.json").read_text())
+                        ["template"]["version"],
+                    )
+
+                    self.follow_printed_steps(message)
+                    self.propose_and_apply(*stopped)
+                    if stopped != upgrade:
+                        self.propose_and_apply(*upgrade)
+                    self.assertEqual(b"5.0.0", (target / "managed.bin").read_bytes())
+                    self.assertNotIn(rule, agents.read_text(encoding="utf-8"))
+                    self.assertEqual(
+                        customized,
+                        (target / "AGENTS.md.mine-2").read_text(encoding="utf-8"),
+                    )
+                    self.assertEqual("an earlier saved copy\n", earlier.read_text())
 
     def test_clean_composition_rejects_managed_collision(self) -> None:
         target, config_input = self.composition_input()

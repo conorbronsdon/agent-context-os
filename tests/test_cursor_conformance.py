@@ -113,8 +113,6 @@ class CursorDescriptorTest(unittest.TestCase):
         self.assertIn("as `unverified`", guide)
 
     def test_adapter_does_not_ship_unverified_cursor_configuration(self) -> None:
-        if os.environ.get("CONTEXTOS_VALIDATION_PROFILE") == "workspace":
-            self.skipTest("workspace-owned .cursor configuration is permitted")
         for path in (
             ".cursor/rules",
             ".cursor/hooks.json",

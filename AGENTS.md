@@ -96,5 +96,5 @@ this is guidance, not a host-enforced gate. The `$context-setup`, `$context-star
 
 ## Validation
 
-Run `bash scripts/validate-all.sh --workspace` for workspace changes. Product
-contributors and CI omit `--workspace` after instructions, hooks, scripts, manifests, or generated references change.
+After workspace changes, run `bash scripts/contextos.sh doctor`. Source clones also
+have `bash scripts/validate-all.sh --workspace`; product contributors and CI omit `--workspace`.

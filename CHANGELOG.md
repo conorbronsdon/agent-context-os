@@ -22,6 +22,21 @@
   session file, merging the branches conflicts and keeps both (#259).
 
 ### Fixed
+- `scripts/setup.sh` no longer stops with a Git error when the offered commit is
+  approved after selecting agents, when the example project is removed from a
+  newly extracted release, or when there is no Git repository.
+- `validate-all.sh --workspace` passes on a workspace that has been set up. It
+  now checks the workspace and runs `doctor`, and no longer runs the product's
+  own tests, which expect an untouched template. The setup skill, `AGENTS.md`
+  and guides direct everyone to `contextos.sh doctor` first, because release
+  templates do not include `validate-all.sh`.
+- `workspace show` and `agent list` no longer crash on the schema-2
+  configuration that a bundle upgrade writes.
+- When an upgrade stops at a customized managed file such as `AGENTS.md`, the
+  message now says that nothing was changed, names the file, and prints tested
+  steps for upgrading and keeping the changes. The upgrade still refuses.
+- A context file older than 90 days is a warning. It no longer blocks every
+  commit through the pre-commit hook.
 - Release setup, the first-handoff guide and the compatibility contract now
   direct readers to the published immutable v1.3.0 release (November 17, 2026)
   instead of describing it as a candidate with a v1.2.0 fallback. The release

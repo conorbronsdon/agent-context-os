@@ -71,7 +71,7 @@ writes. These distribution files are excluded from composed workspace bundles.
 
 ```bash
 bash scripts/contextos.sh doctor --runtime codex
-bash scripts/validate-all.sh --workspace
+bash scripts/validate-all.sh --workspace  # source clones only
 ```
 
 Local validation proves kernel transitions and adapter contracts. Opt-in runtime

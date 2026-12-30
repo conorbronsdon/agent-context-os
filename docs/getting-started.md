@@ -176,7 +176,6 @@ Then run:
 
 ```bash
 bash scripts/contextos.sh doctor
-bash scripts/validate-all.sh --workspace
 git diff --check
 git status --short
 ```
@@ -222,9 +221,8 @@ Install and authenticate one add-on at a time. Run its narrow health check befor
 - Keep one fact in one canonical file and route to it elsewhere.
 - Review files that pass their staleness threshold.
 - Use one git worktree per concurrent agent session.
-- Run `bash scripts/validate-all.sh --workspace` after changing instructions,
-  skills, scripts, generated references, or tracked personal context. The
-  contributor and CI form omits `--workspace` to enforce complete product-file
-  ownership.
+- Run `bash scripts/contextos.sh doctor` after changing context, skills, or
+  configuration. A source clone can also run
+  `bash scripts/validate-all.sh --workspace`.
 
 See [repository maintenance](repo-maintenance.md) and the [safety contract](safety-contract.md) for the operating rules.

@@ -60,7 +60,7 @@ For each approved candidate:
 - separate provider-neutral steps from Gemini-, Claude-, or Codex-specific tool adapters.
 
 Show the draft and parity case before writing. Then run
-`bash scripts/validate-all.sh --workspace`.
+`bash scripts/contextos.sh doctor`.
 
 ### 6. Report limitations
 

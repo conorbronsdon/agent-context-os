@@ -17,6 +17,11 @@ if [ -f "scripts/validate-skills.sh" ]; then
     echo "Fix the issues above, then try again."
     exit 1
   }
+  while IFS= read -r line; do
+    case "$line" in
+      "  - STALE "*) WARNINGS+=("${line#  - }") ;;
+    esac
+  done <<<"$output"
 fi
 
 # ── 2. CLAUDE.md size guard (100 lines max) ──────────────────────────────────
